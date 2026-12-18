@@ -4210,6 +4210,14 @@ bool Locker::_do_cap_update(CInode *in, Capability *cap,
   client_t client = m->get_source().num();
   const auto& latest = in->get_projected_inode();
 
+  if (dirty && latest->is_immutable()) {
+    // No client holds the caps that let it change an immutable inode, and
+    // what was dirty was flushed before the flag was set.
+    dout(7) << " ignoring dirty " << ccap_string(dirty) << " from client."
+	    << client << " on immutable " << *in << dendl;
+    dirty = 0;
+  }
+
   // increase or zero max_size?
   uint64_t size = m->get_size();
   bool change_max = false;
