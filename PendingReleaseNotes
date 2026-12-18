@@ -7,6 +7,10 @@
   last stripe unit of an object to be improperly overwritten with zeros. Fast EC
   pools, Replicated pools, krbd, and RGW were not affected.
 
+* CephFS: Removing an extended attribute now requires write access in the MDS
+  capabilities of the client, as setting one does. A client with read-only
+  capabilities could remove extended attributes.
+
 * CephFS: The new ``client_reconnect_stale_interval`` option sets how often a
   client with ``client_reconnect_stale`` may reconnect by itself after being
   blocklisted: it used to be a fixed 30 minutes, which stays the default, and 0

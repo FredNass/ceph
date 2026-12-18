@@ -7566,10 +7566,12 @@ void Server::handle_client_removexattr(const MDRequestRef& mdr)
   if (!mds->locker->acquire_locks(mdr, lov))
     return;
 
-  if (is_policy_ceph_xattr(name) &&
-      !check_access(mdr, cur, MAY_WRITE | MAY_SET_VXATTR)) {
-    return;
+  int access = MAY_WRITE;
+  if (is_policy_ceph_xattr(name)) {
+    access |= MAY_SET_VXATTR;
   }
+  if (!check_access(mdr, cur, access))
+    return;
 
   auto handler = Server::get_xattr_or_default_handler(name);
   bufferlist bl;
