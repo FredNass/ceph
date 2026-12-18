@@ -916,6 +916,7 @@ class CInode : public MDSCacheObject, public InodeStoreBase, public Counter<CIno
   bool multiple_nonstale_caps();
 
   int get_caps_quiesce_mask() const;
+  int get_caps_immutable_mask() const;
   int get_caps_quarantine_mask(bool has_qtine_auth_caps) const;
 
   bool is_any_caps() { return !client_caps.empty(); }

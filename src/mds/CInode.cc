@@ -3747,6 +3747,17 @@ int CInode::get_caps_quiesce_mask() const
   }
 }
 
+int CInode::get_caps_immutable_mask() const
+{
+  if (get_inode()->is_immutable()) {
+    // No client changes an immutable inode: no cap to write or buffer data,
+    // nor to change, on its own, metadata or the entries of a directory.
+    return CEPH_CAP_PIN | CEPH_CAP_ANY_RD;
+  } else {
+    return CEPH_CAP_ANY;
+  }
+}
+
   // caps allowed
 int CInode::get_caps_liked() const
 {
@@ -3778,7 +3789,8 @@ int CInode::get_caps_allowed_ever() const
 
 int CInode::get_caps_allowed_by_type(bool has_qtine_auth_caps, int type) const
 {
-  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() & (
+  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() &
+    get_caps_immutable_mask() & (
     CEPH_CAP_PIN |
     (filelock.gcaps_allowed(type) << CEPH_CAP_SFILE) |
     (authlock.gcaps_allowed(type) << CEPH_CAP_SAUTH) |
@@ -3789,7 +3801,8 @@ int CInode::get_caps_allowed_by_type(bool has_qtine_auth_caps, int type) const
 
 int CInode::get_caps_careful(bool has_qtine_auth_caps) const
 {
-  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() & (
+  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() &
+    get_caps_immutable_mask() & (
     (filelock.gcaps_careful() << CEPH_CAP_SFILE) |
     (authlock.gcaps_careful() << CEPH_CAP_SAUTH) |
     (xattrlock.gcaps_careful() << CEPH_CAP_SXATTR) |
@@ -3805,7 +3818,8 @@ int CInode::get_xlocker_mask(client_t client) const
   make_path_string(path, true);
   bool has_qtine_auth_caps = session->auth_caps.quarantine_access_in_caps(fs_name, path);
 
-  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() & (
+  return get_caps_quarantine_mask(has_qtine_auth_caps) & get_caps_quiesce_mask() &
+    get_caps_immutable_mask() & (
     (filelock.gcaps_xlocker_mask(client) << CEPH_CAP_SFILE) |
     (authlock.gcaps_xlocker_mask(client) << CEPH_CAP_SAUTH) |
     (xattrlock.gcaps_xlocker_mask(client) << CEPH_CAP_SXATTR) |
@@ -3921,6 +3935,12 @@ int CInode::get_caps_wanted(int *ploner, int *pother, int shift, int mask) const
   loner &= get_caps_quiesce_mask();
   other &= get_caps_quiesce_mask();
   w &= get_caps_quiesce_mask();
+
+  // likewise for the caps that an immutable inode never gets: a client that
+  // wants them must not take the read caps away from the others
+  loner &= get_caps_immutable_mask();
+  other &= get_caps_immutable_mask();
+  w &= get_caps_immutable_mask();
 
   if (ploner) *ploner = (loner >> shift) & mask;
   if (pother) *pother = (other >> shift) & mask;
