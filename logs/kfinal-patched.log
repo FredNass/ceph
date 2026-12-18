@@ -1,0 +1,142 @@
+##### 7.4.0-rc2-gff0d1f0dc6a6, FS_IOC_GETFLAGS supported
+getflags: no flag on a new file                                    PASS 
+chattr +i                                                          PASS 
+lsattr shows i on the client that set it                           PASS ----i----------------- /mnt/k1/immtest-306/t1/f
+lsattr shows i on the other client                                 PASS ----i----------------- /mnt/k2/immtest-306/t1/f
+statx: STATX_ATTR_IMMUTABLE set and in the mask                    PASS attributes=0x10 mask=0x8000000000303810
+statx: STATX_ATTR_IMMUTABLE clear on another file                  PASS 
+setflags: the same flags again                                     PASS 
+setflags: append-only is not supported                             PASS EOPNOTSUPP
+setflags: immutable with another flag is not supported             PASS 
+the refused flags did not set anything                             PASS 
+getxattr ceph.immutable is 1 on both clients                       PASS 
+immutable file, client A: open O_WRONLY                            PASS EPERM
+immutable file, client A: open O_RDWR                              PASS EPERM
+immutable file, client A: open O_WRONLY|O_APPEND                   PASS EPERM
+immutable file, client A: open O_WRONLY|O_TRUNC                    PASS EPERM
+immutable file, client A: truncate                                 PASS EPERM
+immutable file, client A: unlink                                   PASS EPERM
+immutable file, client A: rename from                              PASS EPERM
+immutable file, client A: rename onto                              PASS EPERM
+immutable file, client A: link                                     PASS EPERM
+immutable file, client A: chmod                                    PASS EPERM
+immutable file, client A: chown                                    PASS EPERM
+immutable file, client A: utime                                    PASS EPERM
+immutable file, client A: setxattr                                 PASS EPERM
+immutable file, client A: removexattr                              PASS EPERM
+immutable file, client A: read                                     PASS 
+immutable file, client B: open O_WRONLY                            PASS EPERM
+immutable file, client B: open O_RDWR                              PASS EPERM
+immutable file, client B: open O_WRONLY|O_APPEND                   PASS EPERM
+immutable file, client B: open O_WRONLY|O_TRUNC                    PASS EPERM
+immutable file, client B: truncate                                 PASS EPERM
+immutable file, client B: unlink                                   PASS EPERM
+immutable file, client B: rename from                              PASS EPERM
+immutable file, client B: rename onto                              PASS EPERM
+immutable file, client B: link                                     PASS EPERM
+immutable file, client B: chmod                                    PASS EPERM
+immutable file, client B: chown                                    PASS EPERM
+immutable file, client B: utime                                    PASS EPERM
+immutable file, client B: setxattr                                 PASS EPERM
+immutable file, client B: removexattr                              PASS EPERM
+immutable file, client B: read                                     PASS 
+immutable file: still there, with its xattr                        PASS 
+cleared by B: A opens for write at once                            PASS ok
+cleared by B: getflags on A is 0                                   PASS 
+cleared by B, client A: open O_WRONLY                              PASS ok
+cleared by B, client A: open O_RDWR                                PASS ok
+cleared by B, client A: open O_WRONLY|O_APPEND                     PASS ok
+cleared by B, client A: open O_WRONLY|O_TRUNC                      PASS ok
+cleared by B, client A: truncate                                   PASS ok
+cleared by B, client A: link                                       PASS ok
+cleared by B, client A: chmod                                      PASS ok
+cleared by B, client A: chown                                      PASS ok
+cleared by B, client A: utime                                      PASS ok
+cleared by B, client A: setxattr                                   PASS ok
+cleared by B, client A: removexattr                                PASS ok
+cleared by B, client A: unlink                                     PASS 
+open fd: B sets the flag while A has dirty data                    PASS ok
+open fd: what A wrote before is there                              PASS b'before'
+open fd: write fails with EPERM, does not block                    PASS EPERM
+open fd: ftruncate fails with EPERM                                PASS EPERM
+open fd: fallocate fails with EPERM                                PASS EPERM
+open fd: fsync works                                               PASS 
+open fd: read works                                                PASS 
+open fd: content unchanged                                         PASS b'before'
+open fd: write works again once B cleared the flag                 PASS ok
+open fd: final content                                             PASS b'beforeafter'
+mmap: B sets the flag while A has a dirty mapping                  PASS ok
+mmap: write to the mapping gets SIGBUS                             PASS status 0x7
+mmap: only the write that came before the flag is in the file      PASS b'10'
+async unlink: A unlinks asynchronously in this directory           INFO no
+async unlink: immutable file, A without the auth caps              PASS EPERM
+async unlink: immutable file, A with the auth caps                 PASS EPERM
+async unlink: ... and A still unlinks other files asynchronously   INFO no
+async unlink: no failed asynchronous unlink in the kernel log      PASS 
+async unlink: both files are still there for A                     PASS ['v1', 'v2']
+async unlink: both files are still there for B                     PASS ['v1', 'v2']
+dir: B sets the flag on a directory A creates in                   PASS ok
+dir: getflags on A                                                 PASS 
+immutable dir, client A: create                                    PASS EPERM
+immutable dir, client A: mkdir                                     PASS EPERM
+immutable dir, client A: symlink                                   PASS EPERM
+immutable dir, client A: mknod                                     PASS EPERM
+immutable dir, client A: unlink                                    PASS EPERM
+immutable dir, client A: rmdir                                     PASS EPERM
+immutable dir, client A: rename inside                             PASS EPERM
+immutable dir, client A: rename out                                PASS EPERM
+immutable dir, client A: rename in                                 PASS EPERM
+immutable dir, client A: link in                                   PASS EPERM
+immutable dir, client A: chmod                                     PASS EPERM
+immutable dir, client A: setxattr                                  PASS EPERM
+immutable dir, client A: rmdir of the directory                    PASS ENOTEMPTY
+immutable dir, client A: write to an existing file                 PASS 
+immutable dir, client A: create in a subdirectory                  PASS 
+immutable dir, client B: create                                    PASS EPERM
+immutable dir, client B: mkdir                                     PASS EPERM
+immutable dir, client B: symlink                                   PASS EPERM
+immutable dir, client B: mknod                                     PASS EPERM
+immutable dir, client B: unlink                                    PASS EPERM
+immutable dir, client B: rmdir                                     PASS EPERM
+immutable dir, client B: rename inside                             PASS EPERM
+immutable dir, client B: rename out                                PASS EPERM
+immutable dir, client B: rename in                                 PASS EPERM
+immutable dir, client B: link in                                   PASS EPERM
+immutable dir, client B: chmod                                     PASS EPERM
+immutable dir, client B: setxattr                                  PASS EPERM
+immutable dir, client B: rmdir of the directory                    PASS ENOTEMPTY
+immutable dir, client B: write to an existing file                 PASS 
+immutable dir, client B: create in a subdirectory                  PASS 
+immutable dir: entries unchanged                                   PASS ['child', 'empty', 'pre0', 'pre1', 'pre2', 'pre3', 'sub']
+dir: create works on B once A cleared the flag                     PASS 
+dir: A sets the flag on a directory it creates in, then creates    PASS EPERM
+dir: ... and unlinks                                               PASS EPERM
+dir: ... and creates once the flag is cleared                      PASS 
+permissions: the owner, not root, cannot chattr +i                 PASS EPERM
+permissions: the owner, not root, cannot set the vxattr            PASS EPERM
+permissions: the flag is still clear                               PASS 
+permissions: the owner, not root, cannot chattr -i                 PASS EPERM
+permissions: the owner, not root, cannot clear the vxattr          PASS EPERM
+permissions: the owner, not root, cannot remove the vxattr         PASS EPERM
+permissions: the flag is still set                                 PASS 
+permissions: root without CAP_LINUX_IMMUTABLE, vxattr              PASS EPERM
+permissions: root without CAP_LINUX_IMMUTABLE, chattr -i           PASS EPERM
+types: a symlink cannot be immutable                               PASS EINVAL
+types: a fifo cannot be immutable                                  PASS EINVAL
+types: the value must be a boolean                                 PASS EINVAL
+snapshots: a snapshot of an immutable directory can be taken       PASS ok
+snapshots: the file is immutable in the snapshot                   PASS 
+snapshots: ... and stays so once cleared in the head               PASS 
+snapshots: the flag cannot be changed in a snapshot                PASS EROFS
+snapshots: the snapshot can be removed                             PASS ok
+stress: no worker is stuck                                         PASS 0 stuck
+stress: the only error is EPERM                                    PASS 607 flips, 12810 calls, 4306 EPERM, other errors: none
+stress: A and B see the same directory                             PASS 11 and 11 entries
+stress: A and B see the same file size                             PASS 
+stress: A can write again                                          PASS 
+kernel log: no warning, no failed asynchronous operation           PASS 
+##### 0 failed
+rc=0
+10
+7.4.0-rc2-gff0d1f0dc6a6
+0

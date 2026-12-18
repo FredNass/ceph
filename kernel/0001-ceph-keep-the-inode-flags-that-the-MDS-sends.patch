@@ -1,0 +1,156 @@
+From be372abf0d23bf9433864da0949dc5610134799c Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Fr=C3=A9d=C3=A9ric=20Nass?= <frederic.nass@clyso.com>
+Date: Fri, 18 Dec 2026 14:57:32 +0100
+Subject: [PATCH 1/5] ceph: keep the inode flags that the MDS sends
+
+The MDS can make a file or a directory immutable, as "chattr +i" does
+on a local filesystem. It refuses to change an immutable inode, does
+not issue the caps that let a client write to it, and tells the clients
+about the flag in a new 32-bit "iflags" field of InodeStat (v10) and of
+the cap messages (v15).
+
+Decode the field and keep it in the inode. The MDS sends it with the
+fields that the auth caps cover and changes it under the same lock:
+update it where the mode, the uid and the gid are.
+
+Nothing uses the flag yet.
+---
+ fs/ceph/caps.c               | 11 +++++++++++
+ fs/ceph/inode.c              |  2 ++
+ fs/ceph/mds_client.c         |  6 ++++++
+ fs/ceph/mds_client.h         |  1 +
+ fs/ceph/super.h              |  1 +
+ include/linux/ceph/ceph_fs.h |  6 ++++++
+ 6 files changed, 27 insertions(+)
+
+diff --git a/fs/ceph/caps.c b/fs/ceph/caps.c
+index 83d98c6..163ddd2 100644
+--- a/fs/ceph/caps.c
++++ b/fs/ceph/caps.c
+@@ -3760,6 +3760,7 @@ struct cap_extra_info {
+ 	u8 *fscrypt_auth;
+ 	u32 fscrypt_auth_len;
+ 	u64 fscrypt_file_size;
++	u32 iflags;
+ };
+ 
+ /*
+@@ -3964,6 +3965,7 @@ static void handle_cap_grant(struct inode *inode,
+ 		inode->i_uid = make_kuid(&init_user_ns, le32_to_cpu(grant->uid));
+ 		inode->i_gid = make_kgid(&init_user_ns, le32_to_cpu(grant->gid));
+ 		ci->i_btime = extra_info->btime;
++		ci->i_iflags = extra_info->iflags;
+ 		doutc(cl, "%p %llx.%llx mode 0%o uid.gid %d.%d\n", inode,
+ 		      ceph_vinop(inode), inode->i_mode,
+ 		      from_kuid(&init_user_ns, inode->i_uid),
+@@ -4897,6 +4899,15 @@ void ceph_handle_caps(struct ceph_mds_session *session,
+ 			goto bad;
+ 	}
+ 
++	if (msg_version >= 15) {
++		/* version >= 13 */
++		ceph_decode_skip_64(&p, end, bad); // subvolume_id
++		/* version >= 14 */
++		ceph_decode_skip_32(&p, end, bad); // oserrno
++		/* version >= 15 */
++		ceph_decode_32_safe(&p, end, extra_info.iflags, bad);
++	}
++
+ 	/* lookup ino */
+ 	inode = ceph_find_inode(mdsc->fsc->sb, vino);
+ 	doutc(cl, " caps mds%d op %s ino %llx.%llx inode %p seq %u iseq %u mseq %u\n",
+diff --git a/fs/ceph/inode.c b/fs/ceph/inode.c
+index ab5d556..a060702 100644
+--- a/fs/ceph/inode.c
++++ b/fs/ceph/inode.c
+@@ -729,6 +729,7 @@ struct inode *ceph_alloc_inode(struct super_block *sb)
+ 	INIT_WORK(&ci->i_work, ceph_inode_work);
+ 	ci->i_work_mask = 0;
+ 	memset(&ci->i_btime, '\0', sizeof(ci->i_btime));
++	ci->i_iflags = 0;
+ #ifdef CONFIG_FS_ENCRYPTION
+ 	ci->i_crypt_info = NULL;
+ 	ci->fscrypt_auth = NULL;
+@@ -1219,6 +1220,7 @@ int ceph_fill_inode(struct inode *inode, struct folio *locked_folio,
+ 		      from_kgid(&init_user_ns, inode->i_gid));
+ 		ceph_decode_timespec64(&ci->i_btime, &iinfo->btime);
+ 		ceph_decode_timespec64(&ci->i_snap_btime, &iinfo->snap_btime);
++		ci->i_iflags = iinfo->iflags;
+ 	}
+ 
+ 	/* directories have fl_stripe_unit set to zero */
+diff --git a/fs/ceph/mds_client.c b/fs/ceph/mds_client.c
+index 3a208ac..52a38e1 100644
+--- a/fs/ceph/mds_client.c
++++ b/fs/ceph/mds_client.c
+@@ -153,6 +153,7 @@ static int parse_reply_info_in(void **p, void *end,
+ 	u32 struct_len = 0;
+ 
+ 	info->subvolume_id = CEPH_SUBVOLUME_ID_NONE;
++	info->iflags = 0;
+ 
+ 	if (features == (u64)-1) {
+ 		ceph_decode_8_safe(p, end, struct_v, bad);
+@@ -287,6 +288,7 @@ static int parse_reply_info_in(void **p, void *end,
+ 		 *       filesystems). The kernel client doesn't support
+ 		 *       case-insensitive lookups, so we skip this field.
+ 		 *   v9: added subvolume_id (parsed below)
++		 *   v10: added iflags (parsed below)
+ 		 */
+ 		if (struct_v >= 8) {
+ 			u32 v8_struct_len;
+@@ -302,6 +304,10 @@ static int parse_reply_info_in(void **p, void *end,
+ 		if (struct_v >= 9)
+ 			ceph_decode_64_safe(p, end, info->subvolume_id, bad);
+ 
++		/* struct_v 10 added iflags */
++		if (struct_v >= 10)
++			ceph_decode_32_safe(p, end, info->iflags, bad);
++
+ 		*p = end;
+ 	} else {
+ 		/* legacy (unversioned) struct */
+diff --git a/fs/ceph/mds_client.h b/fs/ceph/mds_client.h
+index ff9ba09..5e70851 100644
+--- a/fs/ceph/mds_client.h
++++ b/fs/ceph/mds_client.h
+@@ -167,6 +167,7 @@ struct ceph_mds_reply_info_in {
+ 	u64 rsnaps;
+ 	u64 change_attr;
+ 	u64 subvolume_id;
++	u32 iflags;
+ };
+ 
+ struct ceph_mds_reply_dir_entry {
+diff --git a/fs/ceph/super.h b/fs/ceph/super.h
+index ea6f0af..d15a774 100644
+--- a/fs/ceph/super.h
++++ b/fs/ceph/super.h
+@@ -539,6 +539,7 @@ struct ceph_inode_info {
+ 	struct list_head i_snap_flush_item;
+ 	struct timespec64 i_btime;
+ 	struct timespec64 i_snap_btime;
++	u32 i_iflags;	/* CEPH_IFLAG_*, see __ceph_inode_is_immutable() */
+ 
+ 	struct work_struct i_work;
+ 	unsigned long  i_work_mask;
+diff --git a/include/linux/ceph/ceph_fs.h b/include/linux/ceph/ceph_fs.h
+index d70bbce..f68c360 100644
+--- a/include/linux/ceph/ceph_fs.h
++++ b/include/linux/ceph/ceph_fs.h
+@@ -371,6 +371,12 @@ enum {
+ 
+ extern const char *ceph_mds_op_name(int op);
+ 
++/*
++ * inode flags (chattr), sent by the MDS with the fields of the inode that
++ * the auth caps cover: mode, uid and gid
++ */
++#define CEPH_IFLAG_IMMUTABLE           (1 << 0)
++
+ #define CEPH_SETATTR_MODE              (1 << 0)
+ #define CEPH_SETATTR_UID               (1 << 1)
+ #define CEPH_SETATTR_GID               (1 << 2)
+-- 
+2.49.0
+

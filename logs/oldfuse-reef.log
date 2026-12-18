@@ -1,0 +1,24 @@
+kernel                                                               INFO 5.14.0-570.17.1.el9_6.x86_64
+lsattr                                                               INFO gument While reading flags on /mnt/k1/oldtest-2-1797607576/f
+B sets the flag with setxattr                                        PASS ok
+A reads the flag                                                     PASS b'1'
+A reads what it wrote before the flag                                PASS data+before
+A: chmod                                                             PASS EPERM
+A: chown                                                             PASS EPERM
+A: truncate                                                          PASS EPERM
+A: utime                                                             PASS EPERM
+A: setxattr                                                          PASS EPERM
+A: removexattr                                                       PASS EPERM
+A: link                                                              PASS EPERM
+A: rename                                                            PASS EPERM
+A: unlink                                                            PASS EPERM
+A: open for write                                                    INFO EPERM
+A: write on the fd open before the flag                              INFO still waiting after 5 s
+A: SIGTERM to the waiting writer                                     INFO still waiting after 10 s
+B: nothing was written                                               PASS data+before
+B clears the flag                                                    PASS ok
+A: the waiting write completes once the flag is cleared              PASS 0
+A: the first writer is gone once the flag is cleared                 PASS True
+B: what was written                                                  PASS data+before+after+after
+A: unlink once the flag is cleared                                   PASS ok
+##### 0 failed

@@ -1,0 +1,182 @@
+[0/1] Re-running CMake...
+-- BUILD_TYPE is Debug
+-- CPM: Adding package glaze@9.1.0 (9.1.0)
+-- Populating glaze
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /ceph/build/_deps/glaze-subbuild
+ninja: no work to do.
+-- allocator selected: tcmalloc
+-- CPM: Adding package Catch2@3.8.1 (v3.8.1)
+-- Enabled Catch2 support
+-- Enabled Google Breakpad crash reporter
+-- Found Python3: /usr/bin/python3.9 (found suitable exact version "3.9.25") found components: Interpreter Development Development.Module Development.Embed
+-- frame pointers: ON
+-- BUILDING Boost Libraries at j 64
+-- boost will be downloaded...
+-- Performing Test HAVE_LINK_COPY_DT_NEEDED_ENTRIES
+-- Performing Test HAVE_LINK_COPY_DT_NEEDED_ENTRIES - Success
+CMake Deprecation Warning at src/BLAKE3/c/CMakeLists.txt:1 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- 
+ * AMD64 assembly, The library uses hand written amd64 SIMD assembly.
+
+-- Found nasm: best of best -- capable of assembling AVX512 & VPCLMUL
+-- Linking to fmt library.
+-- Building fmt as submodule
+-- {fmt} version: 11.1.4
+-- Build type: Debug
+-- Found Python3: /usr/bin/python3.9 (found suitable version "3.9.25", minimum required is "3.6.0") found components: Interpreter
+-- The google/benchmark library was not found. Skipping micro benchmark tests
+-- Found RE2 via CMake.
+-- nvmeof: using system gRPC 1.46.7
+-- Could NOT find Doxygen (missing: DOXYGEN_EXECUTABLE) 
+-- exclude following files under src: *.js;*.css;.tox;python-common/build;erasure-code/jerasure/jerasure;erasure-code/jerasure/gf-complete;rocksdb;googletest;spdk;xxHash;isa-l;zstd;crypto/isa-l/isa-l_crypto;blkin;seastar;fmt;c-ares;pybind/mgr/rook/rook-client-python;s3select;libkmip;arrow;utf8proc;jaegertracing/opentelemetry-cpp;qatlib;qatzip;BLAKE3;nvmeof/gateway;breakpad;lss;librdkafka;rgw/lancedb-c
+-- Configuring done (2.1s)
+-- Generating done (1.1s)
+-- Build files have been written to: /ceph/build
+ninja: no work to do.
+[1/69] Building C object src/CMakeFiles/common-objs.dir/ceph_ver.c.o
+[2/69] Building CXX object src/common/CMakeFiles/common-common-objs.dir/ceph_releases.cc.o
+[3/69] Building CXX object src/common/CMakeFiles/common-common-objs.dir/version.cc.o
+[4/69] Building CXX object src/compressor/zstd/CMakeFiles/ceph_zstd.dir/CompressionPluginZstd.cc.o
+[5/69] Building CXX object src/compressor/zlib/CMakeFiles/ceph_zlib.dir/CompressionPluginZlib.cc.o
+[6/69] Building CXX object src/compressor/snappy/CMakeFiles/ceph_snappy.dir/CompressionPluginSnappy.cc.o
+[7/69] Building CXX object src/common/CMakeFiles/common-common-objs.dir/PluginRegistry.cc.o
+[8/69] Building CXX object src/extblkdev/vdo/CMakeFiles/ceph_ebd_vdo.dir/ExtBlkDevPluginVdo.cc.o
+[9/69] Linking CXX shared library lib/libceph_ebd_vdo.so
+[10/69] Linking CXX shared library lib/libceph_snappy.so.2.0.0
+[11/69] Creating library symlink lib/libceph_snappy.so.2 lib/libceph_snappy.so
+[12/69] Building CXX object src/erasure-code/CMakeFiles/erasure_code.dir/ErasureCodePlugin.cc.o
+[13/69] Linking CXX shared library lib/libceph_zlib.so.2.0.0
+[14/69] Creating library symlink lib/libceph_zlib.so.2 lib/libceph_zlib.so
+[15/69] Linking CXX shared library lib/libceph_zstd.so.2.0.0
+[16/69] Creating library symlink lib/libceph_zstd.so.2 lib/libceph_zstd.so
+[17/69] Building CXX object src/erasure-code/jerasure/CMakeFiles/jerasure_utils.dir/ErasureCodePluginJerasure.cc.o
+[18/69] Linking CXX shared library lib/libec_jerasure_generic.so
+[19/69] Linking CXX shared library lib/libec_jerasure_sse3.so
+[20/69] Linking CXX shared library lib/libec_jerasure_sse4.so
+[21/69] Building CXX object src/extblkdev/CMakeFiles/extblkdev.dir/ExtBlkDevPlugin.cc.o
+[22/69] Linking CXX static library lib/libextblkdev.a
+[23/69] Linking CXX shared library lib/libec_jerasure.so
+[24/69] Building CXX object src/extblkdev/fcm/CMakeFiles/ceph_ebd_fcm.dir/ExtBlkDevPluginFcm.cc.o
+[25/69] Linking CXX shared library lib/libceph_ebd_fcm.so
+[26/69] Generating ../../bin/cephadm
+cephadm/build.py: Python Version: 3.9.25
+cephadm/build.py: Argument: dest='/ceph/build/bin/cephadm'
+cephadm/build.py: Argument: source=None
+cephadm/build.py: Argument: python=None
+cephadm/build.py: Argument: version_vars=[('CEPH_GIT_VER', '7bb6f34542ef382ca7f0c67243195ec585d00af1'), ('CEPH_GIT_NICE_VER', '22.0.0-2732-g7bb6f34542e'), ('CEPH_RELEASE', '22'), ('CEPH_RELEASE_NAME', 'vampire'), ('CEPH_RELEASE_TYPE', 'dev')]
+cephadm/build.py: Argument: pip_use_venv='auto'
+cephadm/build.py: Argument: bundled_dependencies='pip'
+cephadm/build.py: Source Dir: /ceph/src/cephadm
+cephadm/build.py: Destination Path: /ceph/build/bin/cephadm
+cephadm/build.py: Installing dependencies using pip
+cephadm/build.py: Running cmd: /usr/bin/python3.9 -m venv --help
+cephadm/build.py: Attempting to create a virtualenv
+cephadm/build.py: Running cmd: /usr/bin/python3.9 -m venv /tmp/tmpzbkng0by.cephadm.build/deps/_venv_
+cephadm/build.py: Running cmd: /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/bin/python3.9 -m pip install -U pip
+Requirement already satisfied: pip in /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/lib/python3.9/site-packages (21.3.1)
+Collecting pip
+  Downloading pip-26.0.1-py3-none-any.whl (1.8 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 21.3.1
+    Uninstalling pip-21.3.1:
+      Successfully uninstalled pip-21.3.1
+Successfully installed pip-26.0.1
+cephadm/build.py: Running cmd: /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/bin/python3.9 -m pip --help
+cephadm/build.py: Running cmd: /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/bin/python3.9 -m pip install --target /tmp/tmpzbkng0by.cephadm.build/deps --no-binary :all: 'MarkupSafe >= 2.1.3, <2.2' 'Jinja2 >= 3.1.2, <3.2'
+Collecting MarkupSafe<2.2,>=2.1.3
+  Downloading MarkupSafe-2.1.5.tar.gz (19 kB)
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Collecting Jinja2<3.2,>=3.1.2
+  Downloading jinja2-3.1.6.tar.gz (245 kB)
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: MarkupSafe, Jinja2
+  Building wheel for MarkupSafe (pyproject.toml): started
+  Building wheel for MarkupSafe (pyproject.toml): finished with status 'done'
+  Created wheel for MarkupSafe: filename=markupsafe-2.1.5-py3-none-any.whl size=9915 sha256=36f57a8382d21c6a7180d5b059128393bdf3329c2f3bd865dadbeeeebe0cb636
+  Stored in directory: /root/.cache/pip/wheels/03/94/70/0c0d9d9349f1c53e4007d0597707f7275e1ab68608915651d2
+  Building wheel for Jinja2 (pyproject.toml): started
+  Building wheel for Jinja2 (pyproject.toml): finished with status 'done'
+  Created wheel for Jinja2: filename=jinja2-3.1.6-py3-none-any.whl size=134897 sha256=005a2fc379b662ac007c271a8122f7a7db49bb67fbedfc85db50fccde34d839f
+  Stored in directory: /root/.cache/pip/wheels/1e/b9/b2/6a480139e7c278808aa12c8e21ecd318c5d1c3abe899512c2c
+Successfully built MarkupSafe Jinja2
+Installing collected packages: MarkupSafe, Jinja2
+
+Successfully installed Jinja2-3.1.6 MarkupSafe-2.1.5
+cephadm/build.py: Running cmd: /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/bin/python3.9 -m pip install --target /tmp/tmpzbkng0by.cephadm.build/deps 'PyYAML >= 6.0, <6.1'
+Collecting PyYAML<6.1,>=6.0
+  Downloading pyyaml-6.0.3-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.4 kB)
+Downloading pyyaml-6.0.3-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (750 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 750.8/750.8 kB 52.7 MB/s  0:00:00
+Installing collected packages: PyYAML
+Successfully installed PyYAML-6.0.3
+cephadm/build.py: Running cmd: /tmp/tmpzbkng0by.cephadm.build/deps/_venv_/bin/python3.9 -m pip list --format=json --path /tmp/tmpzbkng0by.cephadm.build/deps
+cephadm/build.py: Copying contents
+cephadm/build.py: Generating version file
+cephadm/build.py: Byte-compiling py to pyc
+cephadm/build.py: Constructing the zipapp file
+cephadm/build.py: Zipapp created with compression
+[27/69] Linking CXX static library lib/libcommon.a
+[28/69] Building CXX object src/erasure-code/lrc/CMakeFiles/ec_lrc.dir/ErasureCodePluginLrc.cc.o
+[29/69] Building CXX object src/erasure-code/clay/CMakeFiles/ec_clay.dir/ErasureCodePluginClay.cc.o
+[30/69] Building CXX object src/erasure-code/shec/CMakeFiles/shec_utils.dir/ErasureCodePluginShec.cc.o
+[31/69] Linking CXX shared library lib/libec_lrc.so
+[32/69] Linking CXX shared library lib/libec_clay.so
+[33/69] Linking CXX shared library lib/libec_shec_generic.so
+[34/69] Building CXX object src/compressor/lz4/CMakeFiles/ceph_lz4.dir/CompressionPluginLZ4.cc.o
+[35/69] Linking CXX shared library lib/libec_shec_sse4.so
+[36/69] Linking CXX shared library lib/libec_shec_sse3.so
+[37/69] Linking CXX shared library lib/libceph_lz4.so.2.0.0
+[38/69] Creating library symlink lib/libceph_lz4.so.2 lib/libceph_lz4.so
+[39/69] Linking CXX shared library lib/libec_shec.so
+[40/69] Building CXX object src/erasure-code/isa/CMakeFiles/ec_isa.dir/ErasureCodePluginIsa.cc.o
+[41/69] Linking CXX shared library lib/libec_isa.so
+[42/69] Linking CXX shared library lib/libceph-common.so.2
+[43/69] Creating library symlink lib/libceph-common.so
+[44/69] Linking CXX executable bin/ceph-conf
+[45/69] Linking CXX executable bin/monmaptool
+[46/69] Linking CXX executable bin/mount.ceph
+[47/69] Linking CXX executable bin/ceph-authtool
+[48/69] Linking CXX executable bin/crushtool
+[49/69] Linking CXX shared library lib/librados.so.2.0.0
+[50/69] Creating library symlink lib/librados.so.2 lib/librados.so
+[51/69] Linking CXX executable bin/ceph-exporter
+[52/69] Linking CXX shared library lib/denc-mod-osd.so
+[53/69] Linking CXX shared library lib/libcephsqlite.so
+[54/69] Linking CXX shared library lib/libcephfs.so.2.0.0
+[55/69] Creating library symlink lib/libcephfs.so.2 lib/libcephfs.so
+[56/69] Linking CXX executable bin/ceph-fuse
+[57/69] Linking CXX shared library lib/denc-mod-nvmeof.so
+[58/69] Linking CXX shared library lib/libradosstriper.so.1.0.0
+[59/69] Creating library symlink lib/libradosstriper.so.1 lib/libradosstriper.so
+[60/69] Linking CXX shared library lib/denc-mod-common.so
+[61/69] Linking CXX executable bin/ceph_test_libcephfs
+[62/69] Linking CXX executable bin/rados
+[63/69] Linking CXX executable bin/ceph-mgr
+[64/69] Linking CXX executable bin/ceph-mds
+[65/69] Linking CXX shared library lib/denc-mod-cephfs.so
+[66/69] Linking CXX executable bin/ceph-mon
+[67/69] Building CXX object src/tools/ceph-dencoder/CMakeFiles/ceph-dencoder.dir/ceph_dencoder.cc.o
+[68/69] Linking CXX executable bin/ceph-dencoder
+[69/69] Linking CXX executable bin/ceph-osd
+BUILD_DONE rc=0

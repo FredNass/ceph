@@ -1,0 +1,37 @@
+7.4.0-rc2-g52117d176e39
+kernel                                                               INFO 7.4.0-rc2-g52117d176e39
+lsattr                                                               INFO rted While reading flags on /mnt/k1/oldtest-306-1797607703/f
+B sets the flag with setxattr                                        PASS ok
+A reads the flag                                                     PASS b'1'
+A reads what it wrote before the flag                                PASS data+before
+A: chmod                                                             PASS EPERM
+A: chown                                                             PASS EPERM
+A: truncate                                                          PASS EPERM
+A: utime                                                             PASS EPERM
+A: setxattr                                                          PASS EPERM
+A: removexattr                                                       PASS EPERM
+A: link                                                              PASS EPERM
+A: rename                                                            PASS EPERM
+A: unlink                                                            PASS EPERM
+A: open for write                                                    INFO ok (local open: the MDS is not asked)
+A: write on the fd open before the flag                              INFO still waiting after 5 s
+A: SIGTERM to the waiting writer                                     INFO killed
+B: nothing was written                                               PASS data+before
+B clears the flag                                                    PASS ok
+A: the waiting write completes once the flag is cleared              PASS 0
+B: what was written                                                  PASS data+before+after
+A: unlink once the flag is cleared                                   PASS ok
+##### 0 failed
+rc=0
+[    1.286466] Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+[    1.443962] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    1.907772] ceph: loaded (mds proto 32)
+[    2.518584] Key type ceph registered
+[    2.519577] libceph: loaded (mon/osd proto 15/24)
+[    3.396094] systemd[1]: Hostname set to <cephimm>.
+[    4.032259] systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+[    4.098779] systemd[1]: (This warning is only shown for the first unit using IP firewalling.)
+[   12.735336] libceph: mon0 (2)10.89.0.33:40725 session established
+[   12.736914] libceph: client4159 fsid 0a2b3f2a-f09d-4637-bf1f-f97ee27e811b
+[   12.753292] libceph: mon0 (2)10.89.0.33:40725 session established
+[   12.754039] libceph: client4160 fsid 0a2b3f2a-f09d-4637-bf1f-f97ee27e811b

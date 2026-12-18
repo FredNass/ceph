@@ -1,0 +1,106 @@
+Subject: [RFC PATCH 0/5] ceph: support the immutable flag (chattr +i)
+
+DRAFT - to be reviewed, completed, signed off and sent by a human.
+The patches carry no Signed-off-by on purpose.
+
+This series is the kernel client side of the immutable flag for CephFS
+(https://tracker.ceph.com/issues/10679). It depends on MDS changes that are
+not merged yet [link to the ceph/ceph pull request: to be added], hence the
+RFC.
+
+With these changes the MDS stores an immutable flag in the inode, refuses
+the requests that change an immutable inode (-EPERM), and only issues the
+pin, shared, read and cache caps on it. Clients set and clear the flag with
+the "ceph.immutable" virtual xattr, which the MDS implements, and are told
+about the flag in a new 32-bit "iflags" field of InodeStat (v10) and of the
+cap messages (v15), sent with the fields that the auth caps cover.
+
+The MDS enforces the flag: a kernel without these patches cannot change an
+immutable inode either. What the patches add:
+
+  1/5  decode and keep the flags
+  2/5  fail a write, or a write fault, with -EPERM where it would wait for
+       the Fw cap until the flag is cleared (fd open before the flag was set)
+  3/5  go to the MDS for an open for write and for an unlink when the inode
+       is, or may be, immutable: both can otherwise succeed locally
+  4/5  FS_IOC_GETFLAGS/FS_IOC_SETFLAGS (->fileattr_get/->fileattr_set) and
+       STATX_ATTR_IMMUTABLE
+  5/5  require CAP_LINUX_IMMUTABLE for setxattr/removexattr of
+       "ceph.immutable", as the VFS does for FS_IOC_SETFLAGS
+
+Design notes:
+
+- S_IMMUTABLE is not set on the inode. The flag is only current while As is
+  issued, and the VFS tests S_IMMUTABLE before it calls into the filesystem:
+  when another client clears the flag, a stale S_IMMUTABLE would refuse
+  changes that the MDS allows again. The MDS is the one that refuses.
+- A write to a file that became immutable after it was opened fails. This is
+  stricter than local filesystems: the MDS revokes Fw/Fb to set the flag.
+- 5/5 can be dropped without consequence for the others. It only matters for
+  root without CAP_LINUX_IMMUTABLE (containers), and cannot help with the
+  kernels that do not have it: the MDS only knows the uid of the caller.
+
+Testing (base: ceph-client testing, 52117d176; x86_64 KVM guest, Debian 12
+user space; MDS: Ceph main with the MDS series, vstart cluster, 3 MDS):
+
+- two mounts of the same file system in the guest, as two clients (noshare),
+  with a script that checks, on both: chattr/lsattr/statx/getxattr; that
+  every modification of an immutable file or directory fails with EPERM, and
+  works again as soon as the other client clears the flag; write, ftruncate
+  and fallocate on a fd open before the flag was set; write faults on a
+  shared mapping (SIGBUS); the callers that may change the flag (owner, root
+  with and without CAP_LINUX_IMMUTABLE, ioctl and xattr paths); other inode
+  types; snapshots; and 20 s of concurrent flag changes and modifications.
+  134 checks, all pass.
+- the same with CONFIG_PROVE_LOCKING, DEBUG_ATOMIC_SLEEP, DEBUG_SPINLOCK,
+  DEBUG_LIST and KASAN: 134 checks, all pass, nothing in the kernel log
+  and the kernel is not tainted.
+- asynchronous unlink: the MDS we tested with never grants the caps for
+  asynchronous directory operations as it is, so 3/5 was tested for unlink
+  with an MDS modified for this purpose only: without the patches unlink()
+  of an immutable file returns 0 and the client then logs the failure of the
+  asynchronous request; with them it returns -EPERM, and other files are
+  still unlinked asynchronously. This was run on the previous revision of
+  the series, which differs from this one by a comment in 4/5.
+- an unpatched kernel against the same MDS: every modification of an
+  immutable file fails with EPERM; FS_IOC_GETFLAGS is not supported; an open
+  for write succeeds locally; a write on a fd open before the flag was set
+  waits until the flag is cleared, and a signal interrupts it.
+- scripts/checkpatch.pl --strict: one "Prefer using the BIT macro" check on
+  CEPH_IFLAG_IMMUTABLE, left as is to match the neighbouring definitions and
+  the user space header.
+
+Not tested:
+
+- xfstests, and the teuthology kclient suites;
+- a new kernel against an MDS that does not know the flag, beyond reading
+  the code: the fields are absent (flags = 0), and FS_IOC_SETFLAGS gets
+  -EINVAL from the MDS for the unknown vxattr, mapped to -EOPNOTSUPP;
+- fscrypt-enabled directories, and asynchronous creates in an immutable
+  directory (the MDS does not issue the caps for them: by reading the code);
+- other architectures than x86_64, 32-bit, big endian.
+
+Use of AI tools (Documentation/process/generated-content.rst):
+
+The code, the changelogs and this letter were written with an AI coding
+assistant (Claude Code, model Claude Fable 5.2), which also wrote and ran
+the tests above, from a request to implement the design that came out of
+the discussions linked in the tracker. [The submitter reviewed every patch:
+to be confirmed by the submitter before sending.]
+
+  ceph: keep the inode flags that the MDS sends
+  ceph: fail writes to an immutable file with -EPERM
+  ceph: ask the MDS before opening or unlinking an immutable inode
+  ceph: support the immutable flag in FS_IOC_GETFLAGS and FS_IOC_SETFLAGS
+  ceph: require CAP_LINUX_IMMUTABLE to set the ceph.immutable xattr
+
+ fs/ceph/caps.c               | 24 ++++++++++++
+ fs/ceph/dir.c                | 10 +++++
+ fs/ceph/file.c               |  3 ++
+ fs/ceph/inode.c              |  9 ++++-
+ fs/ceph/ioctl.c              | 57 ++++++++++++++++++++++++++++
+ fs/ceph/mds_client.c         |  6 +++
+ fs/ceph/mds_client.h         |  1 +
+ fs/ceph/super.h              | 27 ++++++++++++++
+ fs/ceph/xattr.c              |  3 ++
+ include/linux/ceph/ceph_fs.h |  6 +++

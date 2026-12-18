@@ -1,0 +1,155 @@
+From 603a24b0fd15801eb28a0e56596e15cf196a9f71 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Fr=C3=A9d=C3=A9ric=20Nass?= <frederic.nass@clyso.com>
+Date: Fri, 18 Dec 2026 15:00:05 +0100
+Subject: [PATCH 4/5] ceph: support the immutable flag in FS_IOC_GETFLAGS and
+ FS_IOC_SETFLAGS
+
+Implement ->fileattr_get() and ->fileattr_set() for regular files and
+directories, so that chattr(1) and lsattr(1) work for the immutable
+flag, the only one that the MDS knows about. Any other flag fails with
+-EOPNOTSUPP.
+
+The flag is the "ceph.immutable" virtual xattr on the MDS, which is the
+one to decide who may change it: on top of what the VFS requires, the
+caller must be root and the MDS caps of the client must have the 'p'
+flag. An MDS that does not support the flag refuses the xattr with
+-EINVAL: report -EOPNOTSUPP in that case.
+
+Report the flag in statx() as well.
+---
+ fs/ceph/dir.c   |  2 ++
+ fs/ceph/inode.c |  7 +++++-
+ fs/ceph/ioctl.c | 57 +++++++++++++++++++++++++++++++++++++++++++++++++
+ fs/ceph/super.h |  3 +++
+ 4 files changed, 68 insertions(+), 1 deletion(-)
+
+diff --git a/fs/ceph/dir.c b/fs/ceph/dir.c
+index 95cfebf..60ddea6 100644
+--- a/fs/ceph/dir.c
++++ b/fs/ceph/dir.c
+@@ -2353,6 +2353,8 @@ const struct inode_operations ceph_dir_iops = {
+ 	.rename = ceph_rename,
+ 	.create = ceph_create,
+ 	.atomic_open = ceph_atomic_open,
++	.fileattr_get = ceph_fileattr_get,
++	.fileattr_set = ceph_fileattr_set,
+ };
+ 
+ const struct inode_operations ceph_snapdir_iops = {
+diff --git a/fs/ceph/inode.c b/fs/ceph/inode.c
+index a060702..cb3e004 100644
+--- a/fs/ceph/inode.c
++++ b/fs/ceph/inode.c
+@@ -299,6 +299,8 @@ const struct inode_operations ceph_file_iops = {
+ 	.listxattr = ceph_listxattr,
+ 	.get_inode_acl = ceph_get_acl,
+ 	.set_acl = ceph_set_acl,
++	.fileattr_get = ceph_fileattr_get,
++	.fileattr_set = ceph_fileattr_set,
+ };
+ 
+ 
+@@ -3350,8 +3352,11 @@ int ceph_getattr(const struct mnt_idmap *idmap, const struct path *path,
+ 	stat->attributes |= STATX_ATTR_CHANGE_MONOTONIC;
+ 	if (IS_ENCRYPTED(inode))
+ 		stat->attributes |= STATX_ATTR_ENCRYPTED;
++	if (READ_ONCE(ci->i_iflags) & CEPH_IFLAG_IMMUTABLE)
++		stat->attributes |= STATX_ATTR_IMMUTABLE;
+ 	stat->attributes_mask |= (STATX_ATTR_CHANGE_MONOTONIC |
+-				  STATX_ATTR_ENCRYPTED);
++				  STATX_ATTR_ENCRYPTED |
++				  STATX_ATTR_IMMUTABLE);
+ 
+ 	stat->result_mask = request_mask & valid_mask;
+ 	return err;
+diff --git a/fs/ceph/ioctl.c b/fs/ceph/ioctl.c
+index 12cb50e..7e8dc96 100644
+--- a/fs/ceph/ioctl.c
++++ b/fs/ceph/ioctl.c
+@@ -6,12 +6,69 @@
+ #include "mds_client.h"
+ #include "ioctl.h"
+ #include <linux/ceph/striper.h>
++#include <linux/fileattr.h>
+ #include <linux/fscrypt.h>
+ 
+ /*
+  * ioctls
+  */
+ 
++/*
++ * get and set the inode flags (FS_IOC_GETFLAGS and co.)
++ *
++ * The immutable flag is the only one that the MDS knows about.
++ */
++int ceph_fileattr_get(struct dentry *dentry, struct file_kattr *fa)
++{
++	struct inode *inode = d_inode(dentry);
++	struct ceph_inode_info *ci = ceph_inode(inode);
++	u32 flags = 0;
++	int err;
++
++	/* the MDS sends the flags with the fields that the auth caps cover */
++	err = ceph_do_getattr(inode, CEPH_CAP_AUTH_SHARED, false);
++	if (err)
++		return err;
++
++	spin_lock(&ci->i_ceph_lock);
++	if (ci->i_iflags & CEPH_IFLAG_IMMUTABLE)
++		flags |= FS_IMMUTABLE_FL;
++	spin_unlock(&ci->i_ceph_lock);
++
++	fileattr_fill_flags(fa, flags);
++	return 0;
++}
++
++int ceph_fileattr_set(const struct mnt_idmap *idmap, struct dentry *dentry,
++		      struct file_kattr *fa)
++{
++	struct inode *inode = d_inode(dentry);
++	struct ceph_inode_info *ci = ceph_inode(inode);
++	bool immutable = fa->flags & FS_IMMUTABLE_FL;
++	bool changed;
++	int err;
++
++	if (fileattr_has_fsx(fa) || (fa->flags & ~FS_IMMUTABLE_FL))
++		return -EOPNOTSUPP;
++
++	/*
++	 * Do not ask the MDS for nothing: it checks the caller even when
++	 * the flag does not change.
++	 */
++	spin_lock(&ci->i_ceph_lock);
++	changed = immutable != !!(ci->i_iflags & CEPH_IFLAG_IMMUTABLE);
++	spin_unlock(&ci->i_ceph_lock);
++	if (!changed)
++		return 0;
++
++	err = __ceph_setxattr(inode, "ceph.immutable", immutable ? "1" : "0",
++			      1, 0);
++	/* the MDS does not know about the flag */
++	if (err == -EINVAL)
++		err = -EOPNOTSUPP;
++	return err;
++}
++
+ /*
+  * get and set the file layout
+  */
+diff --git a/fs/ceph/super.h b/fs/ceph/super.h
+index 5cb08e7..a53aa08 100644
+--- a/fs/ceph/super.h
++++ b/fs/ceph/super.h
+@@ -1587,6 +1587,9 @@ extern void ceph_readdir_cache_release(struct ceph_readdir_cache_control *ctl);
+ 
+ /* ioctl.c */
+ extern long ceph_ioctl(struct file *file, unsigned int cmd, unsigned long arg);
++int ceph_fileattr_get(struct dentry *dentry, struct file_kattr *fa);
++int ceph_fileattr_set(const struct mnt_idmap *idmap, struct dentry *dentry,
++		      struct file_kattr *fa);
+ 
+ /* export.c */
+ extern const struct export_operations ceph_export_ops;
+-- 
+2.49.0
+

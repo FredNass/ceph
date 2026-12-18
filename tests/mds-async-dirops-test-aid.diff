@@ -1,0 +1,22 @@
+diff --git a/src/mds/Locker.cc b/src/mds/Locker.cc
+index 98f3176eca5..f2388f32772 100644
+--- a/src/mds/Locker.cc
++++ b/src/mds/Locker.cc
+@@ -1126,7 +1126,7 @@ void Locker::create_lock_cache(const MDRequestRef& mdr, CInode *diri, file_layou
+   }
+ 
+   int cap_bit = MDLockCache::get_cap_bit_for_lock_cache(opcode);
+-  if (!(cap->issued() & cap_bit)) {
++  if (false && !(cap->issued() & cap_bit)) { // EXPERIMENT ONLY, not part of the change
+     dout(10) << " client cap lacks rights for lock cache: " << ccap_string(cap_bit) << dendl;
+     return;
+   }
+@@ -4730,7 +4730,7 @@ void Locker::issue_client_lease(CDentry *dn, CInode *in, const MDRequestRef& mdr
+   } else {
+     // null lease
+     LeaseStat lstat;
+-    lstat.mask = 0;
++    lstat.mask = dn->get_linkage(client, mdr)->is_primary() ? CEPH_LEASE_PRIMARY_LINK : 0; // EXPERIMENT ONLY
+     lstat.alternate_name = std::string(dn->alternate_name);
+     encode_lease(bl, session->info, lstat);
+     dout(20) << "issue_client_lease no/null lease on " << *dn << dendl;

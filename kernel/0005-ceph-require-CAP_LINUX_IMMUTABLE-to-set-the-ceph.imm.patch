@@ -1,0 +1,39 @@
+From 9a9e34161dbcea4db308e8047f23f9d8c1a03090 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Fr=C3=A9d=C3=A9ric=20Nass?= <frederic.nass@clyso.com>
+Date: Fri, 18 Dec 2026 15:18:09 +0100
+Subject: [PATCH 5/5] ceph: require CAP_LINUX_IMMUTABLE to set the
+ ceph.immutable xattr
+
+The client passes the "ceph.*" xattrs that it does not know about to
+the MDS, so setxattr() and removexattr() of "ceph.immutable" change the
+immutable flag as FS_IOC_SETFLAGS does, without the capability that the
+VFS requires for the latter. The MDS cannot check it: all it knows
+about the caller is its uid, which must be 0.
+
+Check the capability here, so that root in a container that was not
+given CAP_LINUX_IMMUTABLE cannot make a file mutable again, as with any
+other filesystem.
+
+This does not help with the kernels that do not have this check: do not
+give the 'p' flag to the MDS caps of clients whose root is not trusted.
+---
+ fs/ceph/xattr.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/fs/ceph/xattr.c b/fs/ceph/xattr.c
+index 75f2858..0b64f84 100644
+--- a/fs/ceph/xattr.c
++++ b/fs/ceph/xattr.c
+@@ -1370,6 +1370,9 @@ static int ceph_set_xattr_handler(const struct xattr_handler *handler,
+ {
+ 	if (!ceph_is_valid_xattr(name))
+ 		return -EOPNOTSUPP;
++	/* another way to change the immutable flag: same rule as FS_IOC_SETFLAGS */
++	if (!strcmp(name, "ceph.immutable") && !capable(CAP_LINUX_IMMUTABLE))
++		return -EPERM;
+ 	return __ceph_setxattr(inode, name, value, size, flags);
+ }
+ 
+-- 
+2.49.0
+

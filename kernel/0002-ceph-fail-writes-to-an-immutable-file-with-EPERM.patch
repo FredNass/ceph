@@ -1,0 +1,83 @@
+From abdcb8f5eb646ee460278e14e01f3ea68d06bc48 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Fr=C3=A9d=C3=A9ric=20Nass?= <frederic.nass@clyso.com>
+Date: Fri, 18 Dec 2026 14:57:52 +0100
+Subject: [PATCH 2/5] ceph: fail writes to an immutable file with -EPERM
+
+The MDS does not issue Fw on an immutable inode. A write to a file that
+became immutable after it was opened, or a write fault on a mapping of
+it, waits for the cap until the flag is cleared.
+
+Return -EPERM instead. This is stricter than what local filesystems do,
+where a file that is already open can still be written to: here the MDS
+enforces the flag, and it has the clients flush what they buffered, and
+give back the caps to write, before it sets it.
+
+The flag is only current while As is issued. No request is needed when
+it is not: the MDS issues As to the clients that want Fw on an
+immutable inode, which wakes up the waiters.
+
+The flag is not mirrored in S_IMMUTABLE. The VFS tests S_IMMUTABLE
+before it calls into the filesystem, which then has no chance to check
+that it is current: when another client clears the flag, a stale
+S_IMMUTABLE would keep refusing, until the inode is refreshed, changes
+that the MDS allows again.
+---
+ fs/ceph/caps.c  | 13 +++++++++++++
+ fs/ceph/super.h | 17 +++++++++++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/fs/ceph/caps.c b/fs/ceph/caps.c
+index 163ddd2..fd85e07 100644
+--- a/fs/ceph/caps.c
++++ b/fs/ceph/caps.c
+@@ -3192,6 +3192,19 @@ again:
+ 			goto out_unlock;
+ 		}
+ 
++		/*
++		 * The MDS does not issue Fw on an immutable inode. It issues
++		 * As instead to the clients that want Fw, so waiting is
++		 * enough to learn about the flag.
++		 */
++		if ((need & CEPH_CAP_FILE_WR) &&
++		    __ceph_inode_is_immutable(ci)) {
++			doutc(cl, "%p %llx.%llx need %s but immutable\n",
++			      inode, ceph_vinop(inode), ceph_cap_string(need));
++			ret = -EPERM;
++			goto out_unlock;
++		}
++
+ 		if (ceph_inode_is_shutdown(inode)) {
+ 			doutc(cl, "%p %llx.%llx inode is shutdown\n",
+ 			      inode, ceph_vinop(inode));
+diff --git a/fs/ceph/super.h b/fs/ceph/super.h
+index d15a774..005c7d1 100644
+--- a/fs/ceph/super.h
++++ b/fs/ceph/super.h
+@@ -899,6 +899,23 @@ extern int __ceph_caps_issued(struct ceph_inode_info *ci, int *implemented);
+ struct ceph_file_info;
+ extern void ceph_stride_readahead(struct file *filp, struct ceph_file_info *fi,
+ 				  loff_t pos, size_t len);
++/*
++ * The immutable flag (chattr +i) comes from the MDS with the fields that the
++ * auth caps cover: it is only current while As is issued. Without As the
++ * inode may be immutable, and it takes a request to the MDS to know.
++ *
++ * The flag is not mirrored in S_IMMUTABLE: the VFS tests that one before it
++ * calls into the filesystem, which could then not tell that it is stale. The
++ * MDS is the one that refuses to change an immutable inode.
++ *
++ * Caller holds i_ceph_lock.
++ */
++static inline bool __ceph_inode_is_immutable(struct ceph_inode_info *ci)
++{
++	return (ci->i_iflags & CEPH_IFLAG_IMMUTABLE) &&
++	       (__ceph_caps_issued(ci, NULL) & CEPH_CAP_AUTH_SHARED);
++}
++
+ extern int __ceph_caps_issued_mask(struct ceph_inode_info *ci, int mask, int t);
+ extern int __ceph_caps_issued_mask_metric(struct ceph_inode_info *ci, int mask,
+ 					  int t);
+-- 
+2.49.0
+
