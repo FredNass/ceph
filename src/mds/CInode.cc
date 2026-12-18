@@ -4349,7 +4349,7 @@ int CInode::encode_inodestat(bufferlist& bl, Session *session,
    * note: encoding matches MClientReply::InodeStat
    */
   if (session->info.has_feature(CEPHFS_FEATURE_REPLY_ENCODING)) {
-    ENCODE_START(9, 1, bl);
+    ENCODE_START(10, 1, bl);
     ceph_file_layout legacy_layout;
     layout.to_legacy(&legacy_layout);
     encode_contiguous(bl,
@@ -4405,6 +4405,7 @@ int CInode::encode_inodestat(bufferlist& bl, Session *session,
       file_i->fscrypt_file);
     encode_nohead(optmdbl, bl);
     encode(get_subvolume_id(), bl);
+    encode(auth_i->get_iflags(), bl);
     // encode inodestat
     ENCODE_FINISH(bl);
   }
@@ -4519,6 +4520,7 @@ void CInode::encode_cap_message(const ref_t<MClientCaps> &m, Capability *cap)
   m->head.mode = i->mode;
   m->head.uid = i->uid;
   m->head.gid = i->gid;
+  m->iflags = i->get_iflags();
 
   i = plink ? pi:oi;
   m->head.nlink = i->nlink;

@@ -168,6 +168,7 @@ struct InodeStat {
 
   optmetadata_multiton<optmetadata_singleton_client_t,std::allocator> optmetadata;
   inodeno_t subvolume_id;
+  uint32_t iflags = 0;   // CEPH_IFLAG_*
 
  public:
   InodeStat() {}
@@ -182,7 +183,7 @@ struct InodeStat {
   void decode(ceph::buffer::list::const_iterator &p, const uint64_t features) {
     using ceph::decode;
     if (features == (uint64_t)-1) {
-      DECODE_START(9, p);
+      DECODE_START(10, p);
       decode(vino.ino, p);
       decode(vino.snapid, p);
       decode(rdev, p);
@@ -251,6 +252,9 @@ struct InodeStat {
        if (struct_v >= 9) {
          decode(subvolume_id, p);
        }
+      if (struct_v >= 10) {
+        decode(iflags, p);
+      }
       DECODE_FINISH(p);
     }
     else {

@@ -24,7 +24,7 @@
 class MClientCaps final : public SafeMessage {
 private:
 
-  static constexpr int HEAD_VERSION = 14;
+  static constexpr int HEAD_VERSION = 15;
   static constexpr int COMPAT_VERSION = 1;
 
  public:
@@ -64,6 +64,7 @@ private:
   std::vector<uint8_t> fscrypt_auth;
   std::vector<uint8_t> fscrypt_file;
   uint64_t subvolume_id = 0;
+  uint32_t iflags = 0;   // CEPH_IFLAG_*, valid with the auth caps (mds -> client)
 
   bool is_fscrypt_enabled() const {
     return !!fscrypt_auth.size();
@@ -311,6 +312,9 @@ public:
     if (header.version >= 14) {
       decode(this->oserrno, p);
     }
+    if (header.version >= 15) {
+      decode(iflags, p);
+    }
   }
   void encode_payload(uint64_t features) override {
     using ceph::encode;
@@ -383,6 +387,7 @@ public:
     encode(fscrypt_file, payload);
     encode(subvolume_id, payload);
     encode(this->oserrno, payload);
+    encode(iflags, payload);
   }
 private:
   template<class T, typename... Args>

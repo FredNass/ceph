@@ -2668,6 +2668,11 @@ int Locker::issue_caps(CInode *in, Capability *only_cap)
     if (in->get_inode()->nlink == 0)
       wanted |= CEPH_CAP_LINK_SHARED;
 
+    // tell the clients that want caps that an immutable inode never gets,
+    // so that they stop waiting for them: the flag comes with As.
+    if (wanted & ~in->get_caps_immutable_mask())
+      wanted |= CEPH_CAP_AUTH_SHARED;
+
     // are there caps that the client _wants_ and can have, but aren't pending?
     // or do we need to revoke?
     if ((pending & ~allowed) ||			// need to revoke ~allowed caps.

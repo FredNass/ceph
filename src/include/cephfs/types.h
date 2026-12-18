@@ -901,6 +901,10 @@ struct inode_t {
   bool is_immutable() const {
     return get_flag(F_IMMUTABLE);
   }
+  /// the flags of the inode that the clients are told about (CEPH_IFLAG_*)
+  uint32_t get_iflags() const {
+    return is_immutable() ? CEPH_IFLAG_IMMUTABLE : 0;
+  }
 
   bool has_charmap() const {
     return optmetadata.has_opt(optmetadata_singleton_server_t::kind_t::CHARMAP);

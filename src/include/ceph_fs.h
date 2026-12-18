@@ -457,6 +457,12 @@ enum {
 
 extern const char *ceph_mds_op_name(int op);
 
+/*
+ * inode flags (chattr), sent to the clients with the fields of the inode that
+ * the auth caps cover: mode, uid and gid
+ */
+#define CEPH_IFLAG_IMMUTABLE	(1 << 0)
+
 // setattr mask is an int
 #ifndef CEPH_SETATTR_MODE
 #define CEPH_SETATTR_MODE		(1 << 0)
