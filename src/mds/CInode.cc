@@ -338,6 +338,9 @@ ostream& operator<<(ostream& out, const CInode& in)
   if (in.get_inode()->get_quiesce_block()) {
     out << " qblock";
   }
+  if (in.get_inode()->is_immutable()) {
+    out << " immutable";
+  }
   if (in.get_inode()->optmetadata.size() > 0) {
     out << " " << in.get_inode()->optmetadata;
   }

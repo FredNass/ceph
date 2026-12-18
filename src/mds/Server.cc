@@ -6646,6 +6646,58 @@ void Server::handle_client_setvxattr(const MDRequestRef& mdr, CInode *cur)
 
     mdr->no_early_reply = true;
     pip = pi.inode.get();
+  } else if (name == "ceph.immutable"sv) {
+    bool val = false;
+    if (!is_rmxattr) {
+      std::string errstr;
+      val = strict_strtob(value, &errstr);
+      if (!errstr.empty()) {
+        dout(10) << "bad vxattr value, unable to parse bool for " << name << ": " << errstr << dendl;
+        respond_to_request(mdr, -EINVAL);
+        return;
+      }
+    }
+
+    if (!cur->is_file() && !cur->is_dir()) {
+      respond_to_request(mdr, -EINVAL);
+      return;
+    }
+
+    /* As with chattr(1), only the superuser changes the immutable flag, and
+     * not the one that root_squash denies write access to.
+     */
+    if (!check_access(mdr, cur, MAY_WRITE))
+      return;
+    if (req->get_caller_uid() != 0 ||
+        (cur->is_system() && !cur->is_root())) {
+      respond_to_request(mdr, -EPERM);
+      return;
+    }
+
+    /* The flag itself is protected by the policylock. The other locks are
+     * those that a change to the inode holds: taking them lets changes in
+     * progress finish, has the clients flush and release the caps that allow
+     * them to change the inode, and drops the flag that they cached (As).
+     */
+    lov.add_xlock(&cur->authlock);
+    lov.add_xlock(&cur->filelock);
+    lov.add_xlock(&cur->linklock);
+    lov.add_xlock(&cur->xattrlock);
+    if (!xlock_policylock(mdr, cur, false, false, std::move(lov)))
+      return;
+
+    if (cur->get_projected_inode()->is_immutable() == val) {
+      respond_to_request(mdr, 0);
+      return;
+    }
+
+    auto pi = cur->project_inode(mdr);
+    pi.inode->set_immutable(val);
+    dout(20) << (val ? "setting" : "unsetting") << " F_IMMUTABLE on ino: " << cur->ino() << dendl;
+
+    /* reply once the flag is journaled: the caps are issued from it */
+    mdr->no_early_reply = true;
+    pip = pi.inode.get();
   } else if (name == "ceph.dir.subvolume"sv) {
     if (!cur->is_dir()) {
       respond_to_request(mdr, -EINVAL);
@@ -7698,6 +7750,8 @@ void Server::handle_client_getvxattr(const MDRequestRef& mdr)
     }
   } else if (xattr_name == "ceph.quiesce.block"sv) {
     *css << cur->get_projected_inode()->get_quiesce_block();
+  } else if (xattr_name == "ceph.immutable"sv) {
+    *css << cur->get_projected_inode()->is_immutable();
   } else if (xattr_name == "ceph.dir.charmap"sv) {
     auto&& pip = cur->get_projected_inode();
     if (!pip->has_charmap()) {

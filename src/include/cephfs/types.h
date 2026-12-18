@@ -782,6 +782,7 @@ struct inode_t {
 
   static const uint8_t F_EPHEMERAL_DISTRIBUTED_PIN = (1<<0);
   static const uint8_t F_QUIESCE_BLOCK             = (1<<1);
+  static const uint8_t F_IMMUTABLE                 = (1<<2);
 
   inode_t()
   {
@@ -892,6 +893,13 @@ struct inode_t {
   }
   bool get_quiesce_block() const {
     return get_flag(F_QUIESCE_BLOCK);
+  }
+  void set_immutable(bool v) {
+    set_flag(v, F_IMMUTABLE);
+  }
+  /// the inode cannot be modified, unlinked, renamed or linked to (chattr +i)
+  bool is_immutable() const {
+    return get_flag(F_IMMUTABLE);
   }
 
   bool has_charmap() const {
