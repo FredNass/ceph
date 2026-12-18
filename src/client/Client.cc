@@ -1283,6 +1283,7 @@ Inode * Client::add_update_inode(InodeStat *st, utime_t from,
     in->mode = st->mode;
     in->uid = st->uid;
     in->gid = st->gid;
+    in->iflags = st->iflags;
     in->btime = st->btime;
     in->snap_btime = st->snap_btime;
     in->snap_metadata = st->snap_metadata;
@@ -4308,6 +4309,15 @@ int Client::get_caps(Fh *fh, int need, int want, int *phave, loff_t endoff)
        ))
       return -EROFS;
 
+    /*
+     * The MDS does not issue Fw on an immutable file. It issues As instead to
+     * the clients that want Fw, and the flag comes with As: there is no need
+     * to ask the MDS when As is not issued.
+     */
+    if ((need & CEPH_CAP_FILE_WR) && (have & CEPH_CAP_AUTH_SHARED) &&
+	in->is_immutable())
+      return -EPERM;
+
     if (in->flags & I_CAP_DROPPED) {
       ldout(cct, 10) << "  I_CAP_DROPPED" << dendl;
       int mds_wanted = in->caps_mds_wanted();
@@ -6428,6 +6438,7 @@ void Client::handle_cap_grant(MetaSession *session, Inode *in, Cap *cap, const M
     in->mode = m->head.mode;
     in->uid = m->head.uid;
     in->gid = m->head.gid;
+    in->iflags = m->iflags;
     in->btime = m->btime;
   }
   bool deleted_inode = false;
@@ -15795,6 +15806,47 @@ int Client::ll_listxattr(Inode *in, char *names, size_t size,
 
   std::scoped_lock lock(client_lock);
   return _listxattr(in, names, size, perms);
+}
+
+int Client::ll_get_iflags(Inode *in, uint32_t *iflags, const UserPerm& perms)
+{
+  RWRef_t mref_reader(mount_state, CLIENT_MOUNTING);
+  if (!mref_reader.is_state_satisfied())
+    return -ENOTCONN;
+
+  std::scoped_lock lock(client_lock);
+
+  // the flags come with the fields that the auth caps cover
+  int r = _getattr(in, CEPH_CAP_AUTH_SHARED, perms);
+  if (r == 0)
+    *iflags = in->iflags;
+  ldout(cct, 3) << __func__ << " " << _get_vino(in) << " = " << r << dendl;
+  return r;
+}
+
+int Client::ll_set_iflags(Inode *in, uint32_t iflags, const UserPerm& perms)
+{
+  RWRef_t mref_reader(mount_state, CLIENT_MOUNTING);
+  if (!mref_reader.is_state_satisfied())
+    return -ENOTCONN;
+
+  if (iflags & ~CEPH_IFLAG_IMMUTABLE)
+    return -EOPNOTSUPP;
+
+  std::scoped_lock lock(client_lock);
+
+  // chattr(1) sets all the flags at once: only ask for what changes
+  int r = _getattr(in, CEPH_CAP_AUTH_SHARED, perms);
+  if (r == 0 && ((iflags ^ in->iflags) & CEPH_IFLAG_IMMUTABLE)) {
+    const char *value = (iflags & CEPH_IFLAG_IMMUTABLE) ? "1" : "0";
+    r = _setxattr(in, "ceph.immutable", value, 1, 0, perms);
+    // the MDS does not know the flag, or the inode cannot have it
+    if (r == -EINVAL)
+      r = -EOPNOTSUPP;
+  }
+  ldout(cct, 3) << __func__ << " " << _get_vino(in) << " " << iflags
+		<< " = " << r << dendl;
+  return r;
 }
 
 int Client::_do_setxattr(Inode *in, const char *name, const void *value,

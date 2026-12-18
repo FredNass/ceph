@@ -752,6 +752,10 @@ public:
 		  int flags, const UserPerm& perms);
   int ll_removexattr(Inode *in, const char *name, const UserPerm& perms);
   int ll_listxattr(Inode *in, char *list, size_t size, const UserPerm& perms);
+  /// get the flags of the inode that chattr(1) changes (CEPH_IFLAG_*)
+  int ll_get_iflags(Inode *in, uint32_t *iflags, const UserPerm& perms);
+  /// set these flags to iflags; -EOPNOTSUPP for a flag that cannot be set
+  int ll_set_iflags(Inode *in, uint32_t iflags, const UserPerm& perms);
   int ll_opendir(Inode *in, int flags, dir_result_t **dirpp,
 		 const UserPerm& perms);
   int ll_releasedir(dir_result_t* dirp);

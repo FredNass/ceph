@@ -143,6 +143,7 @@ struct Inode : RefCountedObject {
   uid_t      uid = 0;
   gid_t      gid = 0;
   uint32_t   i_flags = 0;
+  uint32_t   iflags = 0;  // CEPH_IFLAG_*, from the MDS; current while As is issued
 
   // nlink
   int32_t    nlink = 0;
@@ -208,6 +209,7 @@ struct Inode : RefCountedObject {
 
   // use i_flags as 1 << 14 will overlap with other mode bits.
   bool is_encrypted() const { return (i_flags & S_ENCRYPTED) == S_ENCRYPTED; }
+  bool is_immutable() const { return iflags & CEPH_IFLAG_IMMUTABLE; }
 
   bool has_dir_layout() const {
     return layout != file_layout_t();

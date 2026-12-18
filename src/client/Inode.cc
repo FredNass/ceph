@@ -458,6 +458,7 @@ void Inode::dump(Formatter *f) const
   f->dump_stream("mode") << '0' << std::oct << mode << std::dec;
   f->dump_unsigned("uid", uid);
   f->dump_unsigned("gid", gid);
+  f->dump_bool("immutable", is_immutable());
   f->dump_int("nlink", nlink);
 
   f->dump_unsigned("size", size);
