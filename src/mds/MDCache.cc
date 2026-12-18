@@ -8925,6 +8925,9 @@ int MDCache::path_traverse(const MDRequestRef& mdr, MDSContextFactory& cf,
 	    lov.add_wrlock(&cur->nestlock);
 	    if (rdlock_authlock)
 	      lov.add_rdlock(&cur->authlock);
+	    // the immutable flag of a replica is only current under this lock
+	    if (!cur->is_auth())
+	      lov.add_rdlock(&cur->policylock);
 	  }
 	  lov.add_xlock(&dn->lock);
 	} else {
@@ -9048,6 +9051,9 @@ int MDCache::path_traverse(const MDRequestRef& mdr, MDSContextFactory& cf,
 		  lov.add_wrlock(&cur->nestlock);
 		  if (rdlock_authlock)
 		    lov.add_rdlock(&cur->authlock);
+		  // the immutable flag of a replica is only current under this lock
+		  if (!cur->is_auth())
+		    lov.add_rdlock(&cur->policylock);
 		}
 		lov.add_xlock(&dn->lock);
 	      } else {

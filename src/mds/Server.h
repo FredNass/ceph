@@ -230,6 +230,8 @@ public:
   bool check_fragment_space(const MDRequestRef& mdr, CDir *in);
   bool check_dir_max_entries(const MDRequestRef& mdr, CDir *in);
   bool check_access(const MDRequestRef& mdr, CInode *in, unsigned mask);
+  bool check_session_access(const MDRequestRef& mdr, CInode *in, unsigned mask);
+  bool check_immutable(const MDRequestRef& mdr, CInode *in);
   bool check_quarantine_block(const MDRequestRef& mdr, CInode *in);
   bool _check_access(Session *session, CInode *in, unsigned mask, int caller_uid, int caller_gid, int setattr_uid, int setattr_gid);
   CDentry *prepare_stray_dentry(const MDRequestRef& mdr, CInode *in);

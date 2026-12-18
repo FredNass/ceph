@@ -3540,6 +3540,24 @@ void Server::handle_peer_auth_pin_ack(const MDRequestRef& mdr, const cref_t<MMDS
  */
 bool Server::check_access(const MDRequestRef& mdr, CInode *in, unsigned mask)
 {
+  if (!check_session_access(mdr, in, mask))
+    return false;
+  /* A snapshot does not change the directory that it is taken of. */
+  if ((mask & MAY_WRITE) && !(mask & MAY_SNAPSHOT) &&
+      !check_immutable(mdr, in)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Check what the caps of the client allow it to do with the inode. This is
+ * the part of check_access() that applies to an immutable inode as well, for
+ * the request that clears its flag.
+ */
+bool Server::check_session_access(const MDRequestRef& mdr, CInode *in,
+				  unsigned mask)
+{
   if (mdr->session) {
     std::string_view fs_name = mds->mdsmap->get_fs_name();
     bool check_qtine = in->is_under_quarantine()
@@ -3556,6 +3574,29 @@ bool Server::check_access(const MDRequestRef& mdr, CInode *in, unsigned mask)
       respond_to_request(mdr, r);
       return false;
     }
+  }
+  return true;
+}
+
+/**
+ * Refuse to change an immutable inode (chattr +i)
+ *
+ * The flag is protected by the policylock. The request must hold it, unless
+ * this rank is auth for the inode and the request holds one of the other
+ * locks that changing the flag takes, or only issues caps that an immutable
+ * inode never gets.
+ *
+ * Requests of the MDS itself, such as the reintegration of a stray, are not
+ * concerned.
+ *
+ * @return false, after responding with -EPERM, if the inode is immutable
+ */
+bool Server::check_immutable(const MDRequestRef& mdr, CInode *in)
+{
+  if (mdr->session && in->get_projected_inode()->is_immutable()) {
+    dout(10) << __func__ << " immutable " << *in << dendl;
+    respond_to_request(mdr, -EPERM);
+    return false;
   }
   return true;
 }
@@ -4211,9 +4252,15 @@ Server::rdlock_two_paths_xlock_destdn(const MDRequestRef& mdr, bool xlock_srcdn)
   }
 
   MutationImpl::LockOpVec lov;
+  // the immutable flag of a replica is only current under its policylock
+  auto rdlock_replica_policylock = [&lov](CInode *in) {
+    if (!in->is_auth())
+      lov.add_rdlock(&in->policylock);
+  };
   if (srcdir->get_inode() == destdir->get_inode()) {
     lov.add_wrlock(&destdir->inode->filelock);
     lov.add_wrlock(&destdir->inode->nestlock);
+    rdlock_replica_policylock(destdir->inode);
     if (xlock_srcdn && srcdir != destdir) {
       mds_rank_t srcdir_auth = srcdir->authority().first;
       if (srcdir_auth != mds->get_nodeid()) {
@@ -4240,6 +4287,7 @@ Server::rdlock_two_paths_xlock_destdn(const MDRequestRef& mdr, bool xlock_srcdn)
     if (lock_destdir_first) {
       lov.add_wrlock(&destdir->inode->filelock);
       lov.add_wrlock(&destdir->inode->nestlock);
+      rdlock_replica_policylock(destdir->inode);
       lov.add_xlock(&destdn->lock);
     }
 
@@ -4252,6 +4300,7 @@ Server::rdlock_two_paths_xlock_destdn(const MDRequestRef& mdr, bool xlock_srcdn)
 	lov.add_remote_wrlock(&srcdir->inode->filelock, srcdir_auth);
 	lov.add_remote_wrlock(&srcdir->inode->nestlock, srcdir_auth);
       }
+      rdlock_replica_policylock(srcdir->inode);
       lov.add_xlock(&srcdn->lock);
     } else {
       lov.add_rdlock(&srcdn->lock);
@@ -4260,6 +4309,7 @@ Server::rdlock_two_paths_xlock_destdn(const MDRequestRef& mdr, bool xlock_srcdn)
     if (!lock_destdir_first) {
       lov.add_wrlock(&destdir->inode->filelock);
       lov.add_wrlock(&destdir->inode->nestlock);
+      rdlock_replica_policylock(destdir->inode);
       lov.add_xlock(&destdn->lock);
     }
   }
@@ -6463,6 +6513,14 @@ void Server::handle_client_setvxattr(const MDRequestRef& mdr, CInode *cur)
     return;
   }
 
+  /* The flag is the one attribute of an immutable inode that can change.
+   * This runs again, under the locks of the branches below, each time the
+   * request is retried.
+   */
+  if (name != "ceph.immutable"sv && !check_immutable(mdr, cur)) {
+    return;
+  }
+
   bool adjust_realm = false;
   if (name.compare(0, 15, "ceph.dir.layout") == 0) {
     if (!cur->is_dir()) {
@@ -6666,7 +6724,7 @@ void Server::handle_client_setvxattr(const MDRequestRef& mdr, CInode *cur)
     /* As with chattr(1), only the superuser changes the immutable flag, and
      * not the one that root_squash denies write access to.
      */
-    if (!check_access(mdr, cur, MAY_WRITE))
+    if (!check_session_access(mdr, cur, MAY_WRITE))
       return;
     if (req->get_caller_uid() != 0 ||
         (cur->is_system() && !cur->is_root())) {
@@ -7109,6 +7167,10 @@ void Server::handle_client_setvxattr(const MDRequestRef& mdr, CInode *cur)
       respond_to_request(mdr, -EINVAL);
       return;
     }
+
+    // the name belongs to the directory
+    if (!check_immutable(mdr, dn->get_dir()->get_inode()))
+      return;
 
     if (value.size() > alternate_name_max) {
       dout(10) << " alternate_name longer than " << alternate_name_max << dendl;
@@ -8266,6 +8328,7 @@ void Server::handle_client_link(const MDRequestRef& mdr)
     MutationImpl::LockOpVec lov;
     lov.add_xlock(&targeti->snaplock);
     lov.add_xlock(&targeti->linklock);
+    lov.add_rdlock(&targeti->policylock);  // for the immutable flag
 
     if (!mds->locker->acquire_locks(mdr, lov))
       return;
@@ -8965,6 +9028,7 @@ void Server::handle_client_unlink(const MDRequestRef& mdr)
 
     lov.add_xlock(&in->linklock);
     lov.add_xlock(&in->snaplock);
+    lov.add_rdlock(&in->policylock);   // for the immutable flag
     if (in->is_dir())
       lov.add_rdlock(&in->filelock);   // to verify it's empty
 
@@ -8978,6 +9042,11 @@ void Server::handle_client_unlink(const MDRequestRef& mdr)
       return;
 
     mdr->locking_state |= MutationImpl::ALL_LOCKED;
+  }
+
+  if ((!mdr->has_more() || mdr->more()->witnessed.empty()) &&
+      !check_immutable(mdr, in)) {
+    return;
   }
 
   if (in->is_dir() &&
@@ -9827,11 +9896,13 @@ void Server::handle_client_rename(const MDRequestRef& mdr)
     // we need to update srci's ctime.  xlock its least contended lock to do that...
     lov.add_xlock(&srci->linklock);
     lov.add_xlock(&srci->snaplock);
+    lov.add_rdlock(&srci->policylock);  // for the immutable flag
 
     if (oldin) {
       // xlock oldin (for nlink--)
       lov.add_xlock(&oldin->linklock);
       lov.add_xlock(&oldin->snaplock);
+      lov.add_rdlock(&oldin->policylock);  // for the immutable flag
       if (oldin->is_dir()) {
 	ceph_assert(srci->is_dir());
 	lov.add_rdlock(&oldin->filelock);   // to verify it's empty
@@ -9879,6 +9950,9 @@ void Server::handle_client_rename(const MDRequestRef& mdr)
       return;
 
     if (!check_access(mdr, srci, MAY_WRITE))
+      return;
+
+    if (oldin && !check_immutable(mdr, oldin))
       return;
   }
 
