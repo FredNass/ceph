@@ -29,6 +29,7 @@
 #include <libgen.h>
 #include <sys/vfs.h>
 #include <sys/xattr.h>
+#include <linux/fs.h>
 #include <linux/magic.h>
 #endif
 
@@ -932,6 +933,98 @@ static void fuse_ll_flush(fuse_req_t req, fuse_ino_t ino,
 }
 
 #ifdef FUSE_IOCTL_COMPAT
+#if defined(__linux__)
+/*
+ * The inode flags of chattr(1) and lsattr(1), which use FS_IOC_GETFLAGS and
+ * FS_IOC_SETFLAGS. The kernel checks that the caller owns the file, and has
+ * CAP_LINUX_IMMUTABLE to change the immutable flag: for this it reads the
+ * flags with FS_IOC_FSGETXATTR, which has them in a struct fsxattr, before it
+ * sets them. FS_IOC_FSSETXATTR is the matching way to set them.
+ */
+static void fuse_ll_get_iflags(fuse_req_t req, fuse_ino_t ino, unsigned cmd)
+{
+  CephFuse::Handle *cfuse = fuse_ll_req_prepare(req);
+  const struct fuse_ctx *ctx = fuse_req_ctx(req);
+  UserPerm perms(ctx->uid, ctx->gid);
+  Inode *in = cfuse->iget(ino);
+  if (!in) {
+    fuse_reply_err(req, get_sys_errno(EINVAL));
+    return;
+  }
+
+  get_fuse_groups(perms, req);
+
+  uint32_t iflags = 0;
+  int r = cfuse->client->ll_get_iflags(in, &iflags, perms);
+  if (r < 0) {
+    fuse_reply_err(req, get_sys_errno(-r));
+  } else if (cmd == FS_IOC_GETFLAGS) {
+    // 32 bits, although the ioctl is defined with a long
+    __u32 flags = (iflags & CEPH_IFLAG_IMMUTABLE) ? FS_IMMUTABLE_FL : 0;
+    fuse_reply_ioctl(req, 0, &flags, sizeof(flags));
+  } else {
+    struct fsxattr fsx = {};
+    if (iflags & CEPH_IFLAG_IMMUTABLE)
+      fsx.fsx_xflags = FS_XFLAG_IMMUTABLE;
+    fuse_reply_ioctl(req, 0, &fsx, sizeof(fsx));
+  }
+
+  cfuse->iput(in); // iput required
+}
+
+static void fuse_ll_set_iflags(fuse_req_t req, fuse_ino_t ino, unsigned cmd,
+			       const void *in_buf, size_t in_bufsz)
+{
+  CephFuse::Handle *cfuse = fuse_ll_req_prepare(req);
+  const struct fuse_ctx *ctx = fuse_req_ctx(req);
+  UserPerm perms(ctx->uid, ctx->gid);
+  bool immutable, supported;
+
+  if (cmd == FS_IOC_SETFLAGS) {
+    __u32 flags;
+    if (!in_buf || in_bufsz < sizeof(flags)) {
+      fuse_reply_err(req, EINVAL);
+      return;
+    }
+    memcpy(&flags, in_buf, sizeof(flags));
+    immutable = flags & FS_IMMUTABLE_FL;
+    supported = !(flags & ~FS_IMMUTABLE_FL);
+  } else {
+    struct fsxattr fsx;
+    if (!in_buf || in_bufsz < sizeof(fsx)) {
+      fuse_reply_err(req, EINVAL);
+      return;
+    }
+    memcpy(&fsx, in_buf, sizeof(fsx));
+    immutable = fsx.fsx_xflags & FS_XFLAG_IMMUTABLE;
+    supported = !(fsx.fsx_xflags & ~FS_XFLAG_IMMUTABLE) && !fsx.fsx_extsize &&
+      !fsx.fsx_projid && !fsx.fsx_cowextsize;
+  }
+  if (!supported) {
+    fuse_reply_err(req, EOPNOTSUPP);
+    return;
+  }
+
+  Inode *in = cfuse->iget(ino);
+  if (!in) {
+    fuse_reply_err(req, get_sys_errno(EINVAL));
+    return;
+  }
+
+  get_fuse_groups(perms, req);
+
+  int r = cfuse->client->ll_set_iflags(in,
+				       immutable ? CEPH_IFLAG_IMMUTABLE : 0,
+				       perms);
+  if (r < 0)
+    fuse_reply_err(req, get_sys_errno(-r));
+  else
+    fuse_reply_ioctl(req, 0, nullptr, 0);
+
+  cfuse->iput(in); // iput required
+}
+#endif
+
 static void fuse_ll_ioctl(fuse_req_t req, fuse_ino_t ino,
 #if FUSE_VERSION >= FUSE_MAKE_VERSION(3, 5)
                           unsigned int cmd,
@@ -963,6 +1056,14 @@ static void fuse_ll_ioctl(fuse_req_t req, fuse_ino_t ino,
     }
     break;
 #if defined(__linux__)
+    case FS_IOC_GETFLAGS:
+    case FS_IOC_FSGETXATTR:
+      fuse_ll_get_iflags(req, ino, cmd);
+      break;
+    case FS_IOC_SETFLAGS:
+    case FS_IOC_FSSETXATTR:
+      fuse_ll_set_iflags(req, ino, cmd, in_buf, in_bufsz);
+      break;
     case FS_IOC_GET_ENCRYPTION_POLICY_EX_RESTRICTED:
     case FS_IOC_GET_ENCRYPTION_POLICY_EX: {
       generic_dout(10) << __FILE__ << ":" << __LINE__ << ": in_bufsz=" << in_bufsz << " out_bufsz=" << out_bufsz << dendl;
