@@ -7,6 +7,12 @@
   last stripe unit of an object to be improperly overwritten with zeros. Fast EC
   pools, Replicated pools, krbd, and RGW were not affected.
 
+* CephFS: Files and directories can be made immutable, with ``chattr +i`` on a
+  ``ceph-fuse`` mount or with the new ``ceph.immutable`` virtual extended
+  attribute, which every client can set. The MDS refuses to change an immutable
+  inode, and does not issue the capabilities to write to it. See "Immutable
+  Files and Directories" in the CephFS documentation.
+
 * CephFS: Removing an extended attribute now requires write access in the MDS
   capabilities of the client, as setting one does. A client with read-only
   capabilities could remove extended attributes.

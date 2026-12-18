@@ -112,6 +112,8 @@ To set layouts or quotas, clients require the ``p`` flag in addition to ``rw``.
 Using the ``p`` flag with ``rw`` restricts all the attributes that are set by
 special extended attributes by using a ``ceph.`` prefix, and restricts
 other means of setting these fields (such as ``openc`` operations with layouts).
+This includes the immutable flag of files and directories (see
+:ref:`cephfs-immutable`).
 
 For example, in the following snippet ``client.0`` can modify layouts and
 quotas on the file system ``cephfs_a``, but ``client.1`` cannot::
